@@ -59,11 +59,22 @@ set_global_assignment -name PARTITION_FITTER_PRESERVATION_LEVEL PLACEMENT_AND_RO
 set_global_assignment -name PARTITION_COLOR 16764057 -section_id Top
 set_global_assignment -name POWER_PRESET_COOLING_SOLUTION "23 MM HEAT SINK WITH 200 LFPM AIRFLOW"
 set_global_assignment -name POWER_BOARD_THERMAL_MODEL "NONE (CONSERVATIVE)"
-set_global_assignment -name VHDL_FILE TP1.vhd
+set_global_assignment -name VHDL_FILE ../rtl/TP1.vhd
 set_global_assignment -name EDA_TEST_BENCH_ENABLE_STATUS TEST_BENCH_MODE -section_id eda_simulation
 set_global_assignment -name EDA_NATIVELINK_SIMULATION_TEST_BENCH Imem_vhd_tst -section_id eda_simulation
 set_global_assignment -name EDA_TEST_BENCH_NAME Imem_vhd_tst -section_id eda_simulation
 set_global_assignment -name EDA_DESIGN_INSTANCE_NAME NA -section_id Imem_vhd_tst
 set_global_assignment -name EDA_TEST_BENCH_MODULE_NAME Imem_vhd_tst -section_id Imem_vhd_tst
-set_global_assignment -name EDA_TEST_BENCH_FILE simulation/questa/Imem.vht -section_id Imem_vhd_tst
-set_instance_assignment -name PARTITION_HIERARCHY root_partition -to | -section_id Top
+set_global_assignment -name EDA_TEST_BENCH_FILE ../tb/Imem.vht -section_id Imem_vhd_tst
+set_instance_assignment -name PARTITION_HIERARCHY root_partition -to | -section_id Topset_global_assignment -name VHDL_FILE ../rtl/alu.vhd
+set_global_assignment -name VHDL_FILE ../rtl/assignement1.vhd
+set_global_assignment -name VHDL_FILE ../rtl/compteur.vhd
+set_global_assignment -name VHDL_FILE ../rtl/controleur.vhd
+set_global_assignment -name VHDL_FILE ../rtl/dmem.vhd
+set_global_assignment -name VHDL_FILE ../rtl/imem.vhd
+set_global_assignment -name VHDL_FILE ../rtl/lm.vhd
+set_global_assignment -name VHDL_FILE ../rtl/mux2.vhd
+set_global_assignment -name VHDL_FILE ../rtl/pc.vhd
+set_global_assignment -name VHDL_FILE ../rtl/processeur.vhd
+set_global_assignment -name VHDL_FILE ../rtl/regBank.vhd
+set_global_assignment -name VHDL_FILE ../rtl/singlePortRam.vhd

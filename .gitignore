@@ -27,3 +27,10 @@ msim_transcript
 modelsim.ini
 *.vho
 *.sft
+quartus/db/
+quartus/incremental_db/
+quartus/output_files/
+quartus/simulation/
+*.bak*
+*.orig
+vsim_stacktrace.vstf
