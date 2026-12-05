@@ -9,7 +9,11 @@ vcom -93 -work work {/home/gui/altera_lite/24.1std/quartus/bin/processeur.vhd}
 vcom -93 -work work {/home/gui/altera_lite/24.1std/quartus/bin/regBank.vhd}
 vcom -93 -work work {/home/gui/altera_lite/24.1std/quartus/bin/singlePortRam.vhd}
 vcom -93 -work work {/home/gui/altera_lite/24.1std/quartus/bin/pc.vhd}
+vcom -93 -work work {/home/gui/altera_lite/24.1std/quartus/bin/controleur.vhd}
 vcom -93 -work work {/home/gui/altera_lite/24.1std/quartus/bin/alu.vhd}
+vcom -93 -work work {/home/gui/altera_lite/24.1std/quartus/bin/mux2.vhd}
+vcom -93 -work work {/home/gui/altera_lite/24.1std/quartus/bin/dmem.vhd}
+vcom -93 -work work {/home/gui/altera_lite/24.1std/quartus/bin/lm.vhd}
 
 vcom -93 -work work {/home/gui/altera_lite/24.1std/quartus/bin/simulation/questa/tb_processeur.vht}
 

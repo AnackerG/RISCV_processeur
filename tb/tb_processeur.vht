@@ -7,7 +7,8 @@ end entity tb_processeur;
 
 architecture sim of tb_processeur is
 
-    constant CLK_PERIOD : time := 10 ns;
+    constant CLK_PERIOD  : time    := 10 ns;
+    constant PROG_CYCLES : natural := 150;   -- nb d'instructions du programme + marge
 
     ------------------------------------------------------------------
     -- Composants
@@ -54,7 +55,7 @@ architecture sim of tb_processeur is
     ------------------------------------------------------------------
     signal ra, rb, rw     : std_logic_vector(4 downto 0) := (others => '0');
     signal busA, busB     : std_logic_vector(31 downto 0);
-    signal opB_sig        : std_logic_vector(31 downto 0);  -- BusB (R) ou immediat (I)
+    signal opB_sig        : std_logic_vector(31 downto 0);  -- BusB (R) ou immediat (I / LOAD)
     signal imm_i          : std_logic_vector(31 downto 0);
     signal alu_res        : std_logic_vector(31 downto 0);
     signal alu_we, alu_ld : std_logic;
@@ -70,9 +71,12 @@ architecture sim of tb_processeur is
     ------------------------------------------------------------------
     -- Opcodes testes
     ------------------------------------------------------------------
-    type opc_array is array (0 to 1) of std_logic_vector(6 downto 0);
-    constant OPCODES : opc_array := ("0110011",    -- R-type
-                                     "0010011");   -- I-type arithmetique
+    constant OPC_R    : std_logic_vector(6 downto 0) := "0110011";
+    constant OPC_I    : std_logic_vector(6 downto 0) := "0010011";
+    constant OPC_LOAD : std_logic_vector(6 downto 0) := "0000011";
+
+    type opc_array is array (0 to 2) of std_logic_vector(6 downto 0);
+    constant OPCODES : opc_array := (OPC_R, OPC_I, OPC_LOAD);
 
     ------------------------------------------------------------------
     -- Modele de reference
@@ -81,6 +85,9 @@ architecture sim of tb_processeur is
     --          XOR 0100, SRL 0101, SRA 1101, OR 0110, AND 0111
     -- I-type : ADDI 0000, SLLI 0001, SLTI 0010, SLTIU 0011, XORI 0100,
     --          SRLI 0101, SRAI 1101, ORI 0110, ANDI 0111  (pas de SUBI)
+    -- LOAD   : l'ALU ne fait que le calcul d'adresse rs1 + imm (ADD, aluOp = 0000).
+    --          funct3 (LB/LH/LW/LBU/LHU) ne concerne que la memoire de donnees,
+    --          pas l'ALU : un seul aluOp est donc modelise ici.
     ------------------------------------------------------------------
     function is_known(op     : std_logic_vector(3 downto 0);
                       opcode : std_logic_vector(6 downto 0)) return boolean is
@@ -96,6 +103,11 @@ architecture sim of tb_processeur is
                 case op is
                     when "0000" | "0001" | "0010" | "0011" |
                          "0100" | "0101" | "1101" | "0110" | "0111" => return true;
+                    when others => return false;
+                end case;
+            when "0000011" =>                      -- LOAD : calcul d'adresse (ADD)
+                case op is
+                    when "0000" => return true;
                     when others => return false;
                 end case;
             when others =>
@@ -145,6 +157,12 @@ architecture sim of tb_processeur is
                     when others => return zero;                                          -- (1000 : SUBI n'existe pas)
                 end case;
 
+            when "0000011" =>                                     -- LOAD : adresse = rs1 + imm
+                case op is
+                    when "0000" => return std_logic_vector(ua + ub);
+                    when others => return zero;
+                end case;
+
             when others =>
                 return zero;
         end case;
@@ -168,7 +186,7 @@ begin
     clk <= not clk after CLK_PERIOD / 2 when not sim_done else '0';
 
     ------------------------------------------------------------------
-    -- 1) Processeur complet
+    -- 1) Processeur complet (controleur + dmem + mux write-back inclus)
     ------------------------------------------------------------------
     uut_cpu : processeur
         port map (clk => clk, reset => reset_cpu);
@@ -179,10 +197,10 @@ begin
     busW  <= init_val when init_mode = '1' else alu_res;
     we_rb <= init_we  when init_mode = '1' else alu_we;
 
-    -- Immediat I-type : ici on reutilise les 12 bits bas de BusB, etendus en signe
+    -- Immediat I-type / LOAD : on reutilise les 12 bits bas de BusB, etendus en signe
     -- (dans le processeur reel : instruction(31 downto 20))
     imm_i   <= std_logic_vector(resize(signed(busB(11 downto 0)), 32));
-    opB_sig <= imm_i when opcode = "0010011" else busB;
+    opB_sig <= imm_i when (opcode = OPC_I or opcode = OPC_LOAD) else busB;
 
     u_rb : regbank
         generic map (datawidth => 32)
@@ -236,31 +254,35 @@ begin
         end loop;
 
         ----------------------------------------------------------------
-        -- Etape 2 : tester chaque instruction (R puis I), sur plusieurs vecteurs
+        -- Etape 2 : tester chaque instruction (R, I puis LOAD), sur plusieurs vecteurs
         ----------------------------------------------------------------
         init_mode <= '0';
         for k in OPCODES'range loop
             opcode <= OPCODES(k);
 
-            if k = 0 then
-                report "=== Test des instructions de type R ===";
-            else
-                report "=== Test des instructions de type I ===";
-            end if;
+            case k is
+                when 0      => report "=== Test des instructions de type R ===";
+                when 1      => report "=== Test des instructions de type I ===";
+                when others => report "=== Test des instructions LOAD (calcul d'adresse) ===";
+            end case;
 
             for op in 0 to 15 loop
                 alu_op <= std_logic_vector(to_unsigned(op, 4));
+                wait for 1 ns;
+                known := is_known(alu_op, opcode);
 
-                for v in VECTORS'range loop
-                    ra <= std_logic_vector(to_unsigned(VECTORS(v).ra, 5));
-                    rb <= std_logic_vector(to_unsigned(VECTORS(v).rb, 5));
-                    rw <= "01111";                    -- destination : R15
-                    wait for 2 ns;                    -- propagation combinatoire
+                if not known then
+                    report "op=" & integer'image(op) & " non modelise pour cet opcode"
+                        severity note;
+                else
+                    for v in VECTORS'range loop
+                        ra <= std_logic_vector(to_unsigned(VECTORS(v).ra, 5));
+                        rb <= std_logic_vector(to_unsigned(VECTORS(v).rb, 5));
+                        rw <= "01111";                    -- destination : R15
+                        wait for 2 ns;                    -- propagation combinatoire
 
-                    known := is_known(alu_op, opcode);
-                    exp   := expected(alu_op, opcode, busA, opB_sig);
+                        exp := expected(alu_op, opcode, busA, opB_sig);
 
-                    if known then
                         tests := tests + 1;
                         if alu_res /= exp then
                             errors := errors + 1;
@@ -271,6 +293,7 @@ begin
                                    " -> " & integer'image(to_integer(unsigned(alu_res(30 downto 0)))) &
                                    " (bas 31 bits)" severity error;
                         end if;
+
                         -- ecriture dans R15 puis relecture
                         wait until rising_edge(clk);
                         wait for 1 ns;
@@ -278,11 +301,8 @@ begin
                         wait for 1 ns;
                         assert busA = exp
                             report "Write-back KO pour op=" & integer'image(op) severity error;
-                    else
-                        report "op=" & integer'image(op) & " non modelise pour cet opcode" severity note;
-                        exit;
-                    end if;
-                end loop;
+                    end loop;
+                end if;
             end loop;
         end loop;
 
@@ -291,11 +311,11 @@ begin
 
         ----------------------------------------------------------------
         -- Etape 3 : processeur complet
-        ------------------------------------------------	----------------
+        ----------------------------------------------------------------
         report "Lancement du programme IMEM";
         wait until rising_edge(clk);
-        reset_cpu <= '0';                 -- le CPU demarre a l'adresse 0
-        wait for 150 * CLK_PERIOD;        -- nb d'instructions du programme + marge
+        reset_cpu <= '0';                          -- le CPU demarre a l'adresse 0
+        wait for PROG_CYCLES * CLK_PERIOD;
 
         report "Fin de simulation";
         sim_done <= true;

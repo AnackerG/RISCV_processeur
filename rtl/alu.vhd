@@ -7,13 +7,13 @@ entity alu is
         datawidth : integer := 32
     );
     port (
-        opA   : in  std_logic_vector(datawidth - 1 downto 0);
-        opB   : in  std_logic_vector(datawidth - 1 downto 0);
-        aluOp : in  std_logic_vector(3 downto 0);
-        res   : out std_logic_vector(datawidth - 1 downto 0);
+        opA    : in  std_logic_vector(datawidth - 1 downto 0);
+        opB    : in  std_logic_vector(datawidth - 1 downto 0);
+        aluOp  : in  std_logic_vector(3 downto 0);
+        res    : out std_logic_vector(datawidth - 1 downto 0);
 		  opcode : in  std_logic_vector(6 downto 0);
-        we    : out std_logic := '1';
-        load  : out std_logic := '0'
+        we     : out std_logic := '1';
+        load   : out std_logic := '0'
     );
 end entity alu;
 
@@ -30,8 +30,8 @@ begin
         res  <= (others => '0');
         load <= '0';
 
-		  -- Ecriture dans rd uniquement pour R-type et I-type arithmétique
-			if opcode = "0110011" or opcode = "0010011" then
+		  -- Ecriture dans rd uniquement pour R-type et I-type arithmétique et pour les LOAD aussi 
+			if opcode = "0110011" or opcode = "0010011" or opcode = "0000011" then
 				 we <= '1';
 			else
 				 we <= '0';
