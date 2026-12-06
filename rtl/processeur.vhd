@@ -104,6 +104,19 @@ architecture rtl of processeur is
 		   );
     end component lm;
 	 
+	 component sm is
+		   generic (
+			  DATA_WIDTH : natural := 32     
+			 );
+			 port (
+				  data    : in  std_logic_vector(DATA_WIDTH - 1 downto 0);
+				  q       : in  std_logic_vector(DATA_WIDTH - 1 downto 0);
+				  funct3  : in  std_logic_vector(2 downto 0);
+				  res     : in  std_logic_vector(1 downto 0);   
+				  dataOut : out std_logic_vector(DATA_WIDTH - 1 downto 0)
+			 );
+    end component sm;
+	 
 
     component controleur is
         generic (
@@ -141,6 +154,9 @@ architecture rtl of processeur is
     signal wb_data     : std_logic_vector(31 downto 0);
 	 
 	 signal lm_out : std_logic_vector(31 downto 0);
+	 
+	 signal sm_out : std_logic_vector(31 downto 0);
+	 signal imm_s  : std_logic_vector(31 downto 0);
 
 begin
 
@@ -161,9 +177,14 @@ begin
 
     -- extension de signe de l'immediat I (12 bits -> 32 bits)
     imm_i <= std_logic_vector(resize(signed(instruction(31 downto 20)), 32));
+	 
+	 -- extension de signe de l'immediat S (12 bits -> 32 bits)
+	 imm_s <= std_logic_vector(resize(signed(instruction(31 downto 25) & instruction(11 downto 7)), 32));
 
-    -- choix de l'operande B : immediat (I, load) ou registre (R)
-    opB_in <= imm_i when imm_sel = '1' else reg_busB;
+	-- choix de l'operande B : immediat S (store), immediat I (I, load) ou registre (R)
+	 opB_in <= imm_s when (imm_sel = '1' and opcode = "0100011") else
+				  imm_i when imm_sel = '1' else
+				  reg_busB;
 
     inst_pc : pc_register
         generic map (
@@ -181,7 +202,7 @@ begin
             DATA_WIDTH => 32,
             ADDR_WIDTH => 8,
             MEM_DEPTH  => 200,
-            INIT_FILE  => "/home/gui/altera_lite/24.1std/quartus/bin/codeMemoire/load_03.hex"
+            INIT_FILE  => "/home/gui/altera_lite/24.1std/quartus/bin/codeMemoire/store_01.hex"
         )
         port map (
             address  => rom_addr,
@@ -235,7 +256,7 @@ begin
         port map (
             clk      => clk,
             address  => alu_res(9 downto 2),   -- adresse mot (alu_res est en octets)
-            data_in  => reg_busB,              -- pour les store (plus tard)
+            data_in  => sm_out,              
             we       => wrMem,
             data_out => dmem_out
         );
@@ -260,6 +281,16 @@ begin
         funct3  => instruction(14 downto 12),
         res     => alu_res(1 downto 0),      
         dataOut => lm_out                     
+    );
+	 
+	 inst_sm : sm
+    generic map (DATA_WIDTH => 32)
+    port map (
+        data    => reg_busB,
+        q       => dmem_out,
+        funct3  => instruction(14 downto 12),
+        res     => alu_res(1 downto 0),
+        dataOut => sm_out
     );
 
 end architecture rtl;
