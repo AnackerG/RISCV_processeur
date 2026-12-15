@@ -16,6 +16,7 @@ entity pc_register is
 	(
 		clk		: in std_logic;
 		write_enable : in std_logic;
+		reset    : in std_logic;
 		data_in	: in std_logic_vector((N-1) downto 0);
 		data_out : out std_logic_vector(N-1 downto 0)	);
 
@@ -25,9 +26,11 @@ architecture rtl of pc_register is
 	signal reg_content : std_logic_vector(N- 1 downto 0) := (others => '0');
 begin
 	
-	process(clk)
+	process(clk, reset)
 	begin
-		if rising_edge(clk) then
+		if reset = '1' then
+			reg_content <= (others => '0');
+		elsif rising_edge(clk) then
 			if write_enable = '1' then
 				reg_content <= data_in;
 			end if;

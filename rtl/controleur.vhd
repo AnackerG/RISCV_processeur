@@ -2,8 +2,11 @@ library ieee;
 use ieee.std_logic_1164.all;
 
 entity controleur is
+  generic (
+    datawidth : integer := 32
+  );
   port (
-    instr   : in  std_logic_vector(31 downto 0);
+    instr   : in  std_logic_vector(datawidth - 1 downto 0);
     bRes    : in  std_logic;                      -- resultat du comparateur BC
     res10   : in  std_logic_vector(1 downto 0);   -- alu_res(1 downto 0)
     reset   : in  std_logic;

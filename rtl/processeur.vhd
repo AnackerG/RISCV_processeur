@@ -50,6 +50,7 @@ architecture rtl of processeur is
         port (
             clk          : in  std_logic;
             write_enable : in  std_logic;
+				reset        : in std_logic;
             data_in      : in  std_logic_vector((N-1) downto 0);
             data_out     : out std_logic_vector(N-1 downto 0)
         );
@@ -68,17 +69,6 @@ architecture rtl of processeur is
         );
     end component imem;
 
-    -- ATTENTION : les ports de dmem sont a adapter a ton fichier de memoire
-    -- (singlePortRam.vhd ou autre)
-    component dmem is
-        port (
-            clk      : in  std_logic;
-            address  : in  std_logic_vector(7 downto 0);
-            data_in  : in  std_logic_vector(31 downto 0);
-            we       : in  std_logic;
-            data_out : out std_logic_vector(31 downto 0)
-        );
-    end component dmem;
 
     component mux2 is
         generic (
@@ -115,20 +105,8 @@ architecture rtl of processeur is
             dataOut : out std_logic_vector(DATA_WIDTH - 1 downto 0)
         );
     end component lm;
-
-    component sm is
-        generic (
-            DATA_WIDTH : natural := 32
-        );
-        port (
-            data    : in  std_logic_vector(DATA_WIDTH - 1 downto 0);
-            q       : in  std_logic_vector(DATA_WIDTH - 1 downto 0);
-            funct3  : in  std_logic_vector(2 downto 0);
-            res     : in  std_logic_vector(1 downto 0);
-            dataOut : out std_logic_vector(DATA_WIDTH - 1 downto 0)
-        );
-    end component sm;
-
+	 
+	 
     component bc is
         generic (
             datawidth : integer := 32
@@ -156,17 +134,34 @@ architecture rtl of processeur is
         port (
             instr   : in  std_logic_vector(datawidth - 1 downto 0);
             bRes    : in  std_logic;                      -- resultat du comparateur BC
+				res10   : in  std_logic_vector(1 downto 0);
+				reset   : in  std_logic;
             aluOp   : out std_logic_vector(3 downto 0);
             we      : out std_logic;                      -- ecriture dans le banc de registres
             immSel  : out std_logic;                      -- 1 : opB = immediat, 0 : opB = BusB
             load    : out std_logic;                      -- 1 : BusW = dmem, 0 : BusW = ALU
-            wrMem   : out std_logic;                      -- ecriture dmem (store)
+            wrMem   : out std_logic_vector(3 downto 0);   -- ecriture DM par octet !
             Bsel    : out std_logic;                      -- 1 : opA = PC, 0 : opA = BusA
             insType : out std_logic_vector(2 downto 0);   -- type d'immediat
             pcLoad  : out std_logic                       -- 1 : PC <- sortie ALU
         );
     end component controleur;
+	 
+	 component dm is
+        generic (
+            ADDR_BITS : natural := 8;
+            INIT_FILE : string  := ""
+        );
+        port (
+            clk   : in  std_logic;
+            addr  : in  std_logic_vector(31 downto 0);
+            data  : in  std_logic_vector(31 downto 0);
+            wrMem : in  std_logic_vector(3 downto 0);
+            q     : out std_logic_vector(31 downto 0)
+        );
+    end component dm;
 
+	 
     signal pc_out      : std_logic_vector(31 downto 0);
     signal pc_in       : std_logic_vector(31 downto 0) := (others => '0');
     signal rom_addr    : std_logic_vector(7 downto 0);
@@ -185,12 +180,11 @@ architecture rtl of processeur is
 
     signal imm_sel     : std_logic;
     signal load_sel    : std_logic;
-    signal wrMem       : std_logic;
+	 signal wrMem       : std_logic_vector(3 downto 0);
     signal dmem_out    : std_logic_vector(31 downto 0);
     signal wb_data     : std_logic_vector(31 downto 0);
 
     signal lm_out      : std_logic_vector(31 downto 0);
-    signal sm_out      : std_logic_vector(31 downto 0);
 
     signal b_sel       : std_logic;
     signal ins_type    : std_logic_vector(2 downto 0);
@@ -199,13 +193,12 @@ architecture rtl of processeur is
 
 begin
 
-    -- reset : PC = 0 ; branchement pris : PC = adresse cible (sortie ALU) ; sinon PC + 4
-    pc_in <= (others => '0') when reset = '1' else
-             alu_res         when pc_load = '1' else
+	-- branchement pris : PC = adresse cible (sortie ALU) ; sinon PC + 4
+    -- (le reset est gere directement dans pc_register)
+    pc_in <= alu_res when pc_load = '1' else
              std_logic_vector(unsigned(pc_out) + 4);
 
-    pc_we <= '1' when reset = '1' else                -- le reset doit pouvoir charger 0
-             '0' when is_x(instruction)               -- mot non initialise
+    pc_we <= '0' when is_x(instruction)               -- mot non initialise
                       or instruction = x"00000000"    -- ou vide
                       or unsigned(pc_out) >= 199 * 4 else -- fin de la memoire (en octets)
              '1';
@@ -226,6 +219,7 @@ begin
             clk          => clk,
             write_enable => pc_we,
             data_in      => pc_in,
+				reset        => reset,
             data_out     => pc_out
         );
 
@@ -249,6 +243,8 @@ begin
             instr   => instruction,
             bRes    => b_res,
             aluOp   => alu_op,
+				res10   => alu_res(1 downto 0),
+				reset   => reset,
             we      => reg_we,
             immSel  => imm_sel,
             load    => load_sel,
@@ -317,15 +313,21 @@ begin
             load   => open
         );
 
-    inst_dmem : dmem
-        port map (
-            clk      => clk,
-            address  => alu_res(9 downto 2),   -- adresse mot (alu_res est en octets)
-            data_in  => sm_out,
-            we       => wrMem,
-            data_out => dmem_out
-        );
 
+
+    inst_dm : dm
+        generic map (
+            ADDR_BITS => 8,
+            INIT_FILE => ""
+        )
+        port map (
+            clk   => clk,
+            addr  => alu_res,
+            data  => reg_busB,
+            wrMem => wrMem,
+            q     => dmem_out
+        );
+		  
     inst_lm : lm
         generic map (
             DATA_WIDTH => 32
@@ -337,17 +339,6 @@ begin
             dataOut => lm_out
         );
 
-    inst_sm : sm
-        generic map (
-            DATA_WIDTH => 32
-        )
-        port map (
-            data    => reg_busB,
-            q       => dmem_out,
-            funct3  => instruction(14 downto 12),
-            res     => alu_res(1 downto 0),
-            dataOut => sm_out
-        );
 
     inst_mux_wb : mux2
         generic map (
